@@ -3,8 +3,11 @@
   "version": "3.0.1",
   "description": "One Angular service for both Google reCAPTCHA v3 and Cloudflare Turnstile, loading each script on demand and cleaning up after itself.",
   "license": "MIT",
-  "author": "Abhishek Singh",
-  "homepage": "https://github.com/angx-libs/ngx-easy-captcha#readme",
+  "author": {
+    "name": "Abhishek Singh",
+    "url": "https://coderabhi.in"
+  },
+  "homepage": "https://coderabhi.in/ngx-easy-captcha.html",
   "bugs": {
     "url": "https://github.com/angx-libs/ngx-easy-captcha/issues"
   },

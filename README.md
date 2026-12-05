@@ -2,7 +2,7 @@
 
 One Angular service for both [Google reCAPTCHA v3](https://www.google.com/recaptcha/about) and [Cloudflare Turnstile](https://www.cloudflare.com/products/turnstile). Switch providers by changing one value.
 
-**[Live demo](https://angx-libs.github.io/ngx-easy-captcha/)** · [npm](https://www.npmjs.com/package/@angx/ngx-easy-captcha)
+**[Live demo](https://angx-libs.github.io/ngx-easy-captcha/)** · [npm](https://www.npmjs.com/package/@angx/ngx-easy-captcha) · [Docs](https://coderabhi.in/ngx-easy-captcha.html)
 
 ### Cloudflare Turnstile
 
@@ -200,8 +200,19 @@ If you like my work and feel like buying me a coffee, please feel free to do so:
 
 [Buy Me A Coffee](https://buymeacoffee.com/er.abhishek)
 
+## Author
+
+Built and maintained by **Abhishek Singh**, a backend and AI engineer.
+
+I also build **[AITranslate](https://aitranslate.in)** — it translates text, images and PDFs
+across 132 languages and re-renders the result in place, so the fonts, colours and layout of the
+original survive the translation. It has a REST API with credit metering if you need it inside your
+own product.
+
+- Website and projects — [coderabhi.in](https://coderabhi.in)
+- Writing on backend, distributed systems and AI — [coderabhi.in/articles](https://coderabhi.in/articles/)
+- [GitHub](https://github.com/asingh0601) · [npm](https://www.npmjs.com/~onlyabhishek) · [Twitter](https://twitter.com/only_abhishek)
+
 ## License
 
-MIT © Abhishek Singh
-
-[GitHub](https://github.com/asingh0601) · [Twitter](https://twitter.com/only_abhishek)
+MIT © [Abhishek Singh](https://coderabhi.in)
