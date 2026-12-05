@@ -20,13 +20,24 @@ export const CAPTCHA_SITE_KEY = new InjectionToken<string>('CAPTCHA_SITE_KEY');
 @Injectable()
 export class NgxEasyCaptchaService implements OnDestroy {
   private readonly scriptLoader = inject(ScriptLoaderService);
-  private readonly provider = inject(CAPTCHA_PROVIDER);
-  private readonly initializerString = inject(STRING_INITIALIZER);
-  private readonly siteKey = inject(CAPTCHA_SITE_KEY);
+  // Injected optionally so a missing provider produces the explanatory errors
+  // below instead of Angular's bare NullInjectorError, which named only the
+  // token and left the reader to guess what it wanted.
+  private readonly provider = inject(CAPTCHA_PROVIDER, { optional: true });
+  private readonly initializerString = inject(STRING_INITIALIZER, { optional: true });
+  private readonly siteKey = inject(CAPTCHA_SITE_KEY, { optional: true });
 
   private readonly delegate: GoogleRecaptchaService | CloudFlareTurnstileService;
 
   constructor() {
+    if (!this.provider) {
+      throw new Error(
+        'ngx-easy-captcha: no captcha provider configured. Add ' +
+          '{ provide: CAPTCHA_PROVIDER, useValue: CaptchaProvider.Google } to your providers, ' +
+          'or use provideNgxEasyCaptcha().',
+      );
+    }
+
     if (!this.siteKey) {
       throw new Error(
         'ngx-easy-captcha: no site key provided. Add ' +

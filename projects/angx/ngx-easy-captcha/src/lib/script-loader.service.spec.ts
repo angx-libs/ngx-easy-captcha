@@ -105,6 +105,69 @@ describe('ScriptLoaderService', () => {
     await expect(retry).resolves.toMatchObject({ loaded: true });
   });
 
+  it('does not leave a dead tag behind when a script fails', async () => {
+    const before = document.head.querySelectorAll('script').length;
+    const failed = service.loadScript(DynamicScripts.GoogleRecaptcha, 'key');
+    settleNextScript('error');
+    await failed;
+
+    // The failed tag used to stay in <head>, so a retry added a second one and
+    // release() only ever removed the newest.
+    expect(document.head.querySelectorAll('script').length).toBe(before);
+
+    const retry = service.loadScript(DynamicScripts.GoogleRecaptcha, 'key');
+    settleNextScript('load');
+    await retry;
+    expect(document.head.querySelectorAll('script').length).toBe(before + 1);
+  });
+
+  it('refuses a second site key for a script that carries the key in its URL', async () => {
+    const first = service.loadScript(DynamicScripts.GoogleRecaptcha, 'key-one');
+    settleNextScript('load');
+    await first;
+
+    // reCAPTCHA bakes the key into render=, so one tag cannot serve two keys.
+    // Silently reusing the first key failed later inside grecaptcha.execute
+    // with an opaque "Invalid site key".
+    await expect(
+      service.loadScript(DynamicScripts.GoogleRecaptcha, 'key-two'),
+    ).resolves.toMatchObject({ loaded: false, status: 'Already loaded with a different site key' });
+  });
+
+  it('shares one tag between two Turnstile site keys', async () => {
+    const before = document.head.querySelectorAll('script').length;
+    const first = service.loadScript(DynamicScripts.CloudFlareTurnstile, 'key-one');
+    settleNextScript('load');
+    await first;
+
+    // Turnstile takes its key when the widget is rendered, so two keys on one
+    // page are legitimate and must keep sharing a single tag.
+    await expect(
+      service.loadScript(DynamicScripts.CloudFlareTurnstile, 'key-two'),
+    ).resolves.toMatchObject({ loaded: true });
+    expect(document.head.querySelectorAll('script').length).toBe(before + 1);
+  });
+
+  it('keeps a window global while the script is still in use', async () => {
+    const globals = window as unknown as Record<string, unknown>;
+    globals['turnstile'] = { marker: true };
+
+    await Promise.all([
+      service.loadScript(DynamicScripts.CloudFlareTurnstile, 'key'),
+      service.loadScript(DynamicScripts.CloudFlareTurnstile, 'key'),
+      Promise.resolve(settleNextScript('load')),
+    ]);
+
+    service.release(DynamicScripts.CloudFlareTurnstile);
+    service.removeWindowTraces('turnstile', DynamicScripts.CloudFlareTurnstile);
+    // A second captcha-protected form on the page still needs this global.
+    expect(globals['turnstile']).toBeDefined();
+
+    service.release(DynamicScripts.CloudFlareTurnstile);
+    service.removeWindowTraces('turnstile', DynamicScripts.CloudFlareTurnstile);
+    expect(globals['turnstile']).toBeUndefined();
+  });
+
   it('reports an unknown script rather than hanging', async () => {
     await expect(service.loadScript('nope', 'key')).resolves.toMatchObject({
       loaded: false,

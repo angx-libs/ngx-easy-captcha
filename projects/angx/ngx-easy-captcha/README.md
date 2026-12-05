@@ -167,6 +167,19 @@ reCAPTCHA v3 has no universal test key — register `localhost` under your own s
 - Misconfiguration now throws with an actionable message instead of logging to the console and silently returning an observable that never emits.
 - New: `provideNgxEasyCaptcha()`, `refresh()`, `errors$`.
 
+### Fixed in 3.1.0
+
+- **A component destroyed while the provider script was still loading leaked a widget.** The script load is asynchronous, so teardown that happened first was simply overtaken: Turnstile went on to render a widget into a container nothing would ever remove (and after `window.turnstile` had been cleaned up), and reCAPTCHA re-created the floating badge `destroy()` had just removed.
+- **A bad site key reached nobody.** `grecaptcha.execute()` throws *synchronously* for an unknown key - the most common misconfiguration there is - so the `.catch()` never saw it and the error escaped as an uncaught exception. It now arrives on `errors$` as `execute-failed`. `turnstile.render()` is guarded the same way and reports `render-failed` instead of becoming an unhandled rejection.
+- **reCAPTCHA left its globals behind.** Turnstile deleted `window.turnstile` on teardown but reCAPTCHA kept `window.grecaptcha` and `window.___grecaptcha_cfg`, so a later instance - or switching provider and back - believed reCAPTCHA was loaded and ready when its script tag had been removed.
+- **Deleting a global could break a second form.** `removeWindowTraces()` deleted unconditionally; it now refuses while the script it belongs to is still in use, so one form's teardown cannot pull the global out from under another.
+- **A `turnstile.remove()` that threw aborted the rest of teardown.** Turnstile throws for a widget id it no longer knows, which Angular can easily produce by taking the host element down first. The throw escaped `ngOnDestroy`, so the script tag and its reference count leaked for the life of the page.
+- **A script that failed to load left its dead tag in `<head>`**, so a retry added a second tag and `release()` only ever removed the newest.
+- **Two different reCAPTCHA site keys silently shared one script.** reCAPTCHA bakes the key into its URL, so the second consumer's key was ignored and failed later inside `grecaptcha.execute()` with an opaque "Invalid site key". The loader now says so plainly. Turnstile takes its key when the widget is rendered, so several Turnstile keys on one page keep sharing a single tag.
+- **Server-side rendering reported a captcha failure.** There is no script to load on the server, which is expected rather than an error, but `errors$` emitted `script-load-failed` on every server render.
+- **`refresh()` before the script had loaded claimed the script had loaded without `grecaptcha`** - both wrong and alarming on a form submitted straight after page load. It is now a no-op, because the first token is already on its way.
+- A missing `CAPTCHA_PROVIDER`, `CAPTCHA_SITE_KEY` or `STRING_INITIALIZER` now produces the explanatory error instead of Angular's bare `NullInjectorError`, which named only the token.
+
 ### Fixed in 3.0.0
 
 - **Turnstile widgets never rendered.** `turnstile.render()` was wrapped in `turnstile.ready()`, which is only for code running *before* `api.js` loads; called afterwards it logs a warning and never invokes the callback.

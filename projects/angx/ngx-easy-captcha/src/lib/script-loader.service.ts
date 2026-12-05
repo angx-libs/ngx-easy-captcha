@@ -14,13 +14,24 @@ interface ScriptState {
   /** Shared across concurrent callers so only one tag is ever injected. */
   request?: Promise<IScriptLoaderResponse>;
   element?: HTMLScriptElement;
+  /**
+   * The site key the tag was injected with, kept only for scripts that carry
+   * the key in their URL, so a second consumer asking for a different key is
+   * told about it instead of silently receiving the first consumer's script.
+   */
+  siteKey?: string;
 }
 
 @Injectable({
   providedIn: 'root',
 })
 export class ScriptLoaderService {
-  private readonly isBrowser = isPlatformBrowser(inject(PLATFORM_ID));
+  /**
+   * Whether this platform can host injected scripts at all. Consumers read it
+   * to tell "there is no document" apart from a genuine load failure, so
+   * server-side rendering does not surface a captcha error to the application.
+   */
+  readonly isBrowser = isPlatformBrowser(inject(PLATFORM_ID));
 
   /**
    * Own copy of the definitions, so substituting a site key can never leak
@@ -54,12 +65,32 @@ export class ScriptLoaderService {
       return Promise.resolve({ script: name, loaded: false, status: 'Not a browser' });
     }
 
+    // Only one tag per script can exist, so a script that carries its site key
+    // in its own URL (reCAPTCHA's `render=`) cannot serve two different keys.
+    // Say so rather than handing back a script registered to someone else's
+    // key, which fails later inside the provider with an opaque message.
+    // Turnstile is unaffected: its key is passed when the widget is rendered,
+    // so several keys on one page keep sharing a single tag.
+    if (
+      state.request &&
+      state.siteKey !== undefined &&
+      state.siteKey !== siteKey &&
+      state.definition.src.includes(SITE_KEY_PLACEHOLDER)
+    ) {
+      return Promise.resolve({
+        script: name,
+        loaded: false,
+        status: 'Already loaded with a different site key',
+      });
+    }
+
     state.refCount++;
 
     if (state.request) {
       return state.request;
     }
 
+    state.siteKey = siteKey;
     state.request = new Promise<IScriptLoaderResponse>((resolve) => {
       const element = document.createElement('script');
       element.id = state.definition.id ?? '';
@@ -79,8 +110,15 @@ export class ScriptLoaderService {
         resolve({ script: name, loaded: true, status: 'Loaded' });
       };
       element.onerror = () => {
-        // Clear the cached request so a later consumer can retry.
+        // Clear the cached request so a later consumer can retry, and take the
+        // dead tag with it - leaving it behind meant a retry added a second
+        // tag and `release` only ever removed the newest one.
         state.request = undefined;
+        state.siteKey = undefined;
+        element.remove();
+        if (state.element === element) {
+          state.element = undefined;
+        }
         resolve({ script: name, loaded: false, status: 'Failed to load' });
       };
 
@@ -111,6 +149,7 @@ export class ScriptLoaderService {
     state.element?.remove();
     state.element = undefined;
     state.request = undefined;
+    state.siteKey = undefined;
     state.definition.loaded = false;
 
     for (const selector of elementSelectors) {
@@ -131,9 +170,17 @@ export class ScriptLoaderService {
     return (this.states.get(name)?.refCount ?? 0) > 0;
   }
 
-  removeWindowTraces(name: string): void {
-    if (this.isBrowser) {
-      delete (window as unknown as Record<string, unknown>)[name];
+  /**
+   * Deletes a global the provider's script left on `window`.
+   *
+   * Refuses while a script registered under that global is still in use, so a
+   * page with two captcha-protected forms cannot have the global deleted out
+   * from under the surviving form when the first one is destroyed.
+   */
+  removeWindowTraces(name: string, ...guardedBy: DynamicScripts[]): void {
+    if (!this.isBrowser || guardedBy.some((script) => this.isInUse(script))) {
+      return;
     }
+    delete (window as unknown as Record<string, unknown>)[name];
   }
 }
